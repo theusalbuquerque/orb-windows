@@ -11,7 +11,7 @@ internal sealed record OrbRelease(string Tag, string Version, string Url, string
 internal sealed class OrbUpdateService
 {
     private static readonly Uri ReleasesUri = new("https://api.github.com/repos/theusalbuquerque/orb-windows/releases?per_page=30");
-    private static readonly Regex TagPattern = new(@"^v?(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)(?:-(?<kind>alpha|beta|rc)(?<number>\d+))?$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex TagPattern = new(@"^v?(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)(?:-(?<kind>alpha|beta|rc)(?:\.(?<number>\d+)\.(?<name>[A-Za-z][A-Za-z0-9]{0,39})|(?<number>\d+)))?$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex DigestPattern = new(@"^sha256:([a-f0-9]{64})$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private readonly HttpClient _client = new() { Timeout = TimeSpan.FromMinutes(15) };
 
@@ -25,7 +25,7 @@ internal sealed class OrbUpdateService
         }
     }
 
-    private static (int Major, int Minor, int Patch, int Kind, int Number)? ParseVersion(string tag)
+    internal static (int Major, int Minor, int Patch, int Kind, int Number)? ParseVersion(string tag)
     {
         var match = TagPattern.Match(tag);
         if (!match.Success) return null;
@@ -36,10 +36,13 @@ internal sealed class OrbUpdateService
             "rc" => 2,
             _ => 3
         };
-        return (int.Parse(match.Groups["major"].Value),
-                int.Parse(match.Groups["minor"].Value),
-                int.Parse(match.Groups["patch"].Value),
-                kind, match.Groups["number"].Success ? int.Parse(match.Groups["number"].Value) : 0);
+        if (!int.TryParse(match.Groups["major"].Value, out var major) ||
+            !int.TryParse(match.Groups["minor"].Value, out var minor) ||
+            !int.TryParse(match.Groups["patch"].Value, out var patch)) return null;
+        var number = 0;
+        if (match.Groups["number"].Success &&
+            (!int.TryParse(match.Groups["number"].Value, out number) || number < 1)) return null;
+        return (major, minor, patch, kind, number);
     }
 
     internal static int CompareVersions(string left, string right)

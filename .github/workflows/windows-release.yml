@@ -26,9 +26,15 @@ jobs:
         run: |
           node --check Web/desktop-bridge.js
           node test-desktop.cjs
+          node test-version-policy.cjs
+      - name: Test version comparison
+        shell: pwsh
+        run: dotnet run --project tests/OrbVersion.Tests/OrbVersion.Tests.csproj -c Release
       - name: Build Windows
         shell: pwsh
         run: |
+          $version = ([xml](Get-Content OrbMusic.Windows.csproj -Raw)).Project.PropertyGroup.Version
+          if ($env:GITHUB_REF -like "refs/tags/v*" -and $env:GITHUB_REF_NAME -cne "v$version") { throw "Tag and project version must match exactly: v$version" }
           dotnet restore OrbMusic.Windows.csproj -r win-x64
           dotnet publish OrbMusic.Windows.csproj -c Release -r win-x64 --no-restore --self-contained true -p:WindowsAppSDKSelfContained=true -o publish -maxcpucount:2
           if (!(Test-Path publish/OrbMusic.Windows.exe)) { throw 'Missing executable' }

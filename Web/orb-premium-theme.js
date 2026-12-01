@@ -34,22 +34,50 @@ window.OrbWebTheme = (() => {
   }
   function valid(value) { return value && roles.every(key => /^#[0-9a-f]{6}$/i.test(value[key])) && typeof value.dark === 'boolean'; }
   function apply(palette) {
-    const values = {'--bg': palette.background, '--surface': palette.surfaceContainer, '--elevated': palette.surfaceContainerHigh,
+    const values = {'--orb-track': palette.track || mix(palette.background, palette.onBackground, .30), '--orb-marker': palette.marker || palette.primary, '--bg': palette.background, '--surface': palette.surfaceContainer, '--elevated': palette.surfaceContainerHigh,
       '--ink': readable(palette.onBackground, palette.background), '--muted': readable(palette.onSurfaceVariant, palette.background),
       '--line': palette.outlineVariant, '--accent': readable(palette.primary, palette.background, 3),
       '--on-accent': readable(palette.onPrimary, readable(palette.primary, palette.background, 3)), '--secondary': palette.secondary, '--tertiary': palette.tertiary};
     for (const [key, value] of Object.entries(values)) root.style.setProperty(key, value);
     root.style.colorScheme = palette.dark ? 'dark' : 'light';
   }
-  function paletteFor(seed) {
-    const dark = baseline.dark, background = mix(seed, dark ? '#08090b' : '#ffffff', dark ? .88 : .95);
-    const foreground = ink(background);
-    const primary = readable(mix(seed, dark ? '#ffffff' : '#000000', dark ? .5 : .22), background);
-    return {dark, background, surface: background, surfaceContainer: mix(background, foreground, .045),
-      surfaceContainerHigh: mix(background, foreground, .09), onBackground: foreground, onSurface: foreground,
-      onSurfaceVariant: mix(foreground, background, .25), primary, onPrimary: ink(primary),
-      secondary: mix(primary, foreground, .3), tertiary: mix(seed, foreground, .5),
-      outline: mix(background, foreground, .45), outlineVariant: mix(background, foreground, .2)};
+  // Adapted from Android Zenith PlayerTonePolicy.kt: contrast over both surfaces.
+  const chroma = color => Math.max(...rgb(color)) - Math.min(...rgb(color));
+  function fit(candidate, target, ratio, backgrounds) {
+    for (let step = 0; step <= 100; step++) {
+      const c = mix(candidate, target, step / 100);
+      if (backgrounds.every(bg => contrast(c, bg) >= ratio)) return c;
+    }
+    return target;
+  }
+  function vividHue(seed) {
+    const values = rgb(seed), lo = Math.min(...values), span = chroma(seed);
+    return span < 12 ? seed : mix(seed, hex(values.map(c => (c-lo)*255/span)), .78);
+  }
+  function paletteFor(sample) {
+    const dark = baseline.dark;
+    // Windows has no synchronized darkening setting yet. Use a single 30% veil
+    // in dark mode, keeping the sampled edge instead of an almost-black wash.
+    const background = dark ? mix(sample.edge, '#000000', .30) : sample.edge;
+    const seed = chroma(sample.accent) >= 24 ? sample.accent : chroma(background) >= 12 ? background :
+      chroma(sample.accent) > chroma(background) ? sample.accent : background;
+    const target = ink(background), away = target === '#ffffff' ? '#000000' : '#ffffff';
+    const fg = fit(mix(seed,target,.87),target,4.5,[background]);
+    const raised = mix(background,fg,.12);
+    const elevated = contrast(fg,raised)>=4.5 && contrast(target,raised)>=4.5 ? raised : mix(background,away,.10);
+    const onBoth = c => fit(c,target,4.5,[background,elevated]);
+    const vivid = vividHue(seed);
+    const primary = onBoth(mix(vivid,target,.18));
+    const muted = onBoth(mix(seed,target,.60));
+    const secondary = onBoth(mix(vivid,target,.40));
+    const tertiary = onBoth(mix(seed,target,.74));
+    const track = fit(mix(background,primary,.38),target,3,[background]);
+    const marker = onBoth(mix(primary,fg,.5));
+    return {dark:target==='#ffffff', background, surface:background, surfaceContainer:elevated,
+      surfaceContainerHigh:elevated, onBackground:onBoth(fg), onSurface:onBoth(fg),
+      onSurfaceVariant:muted, primary, onPrimary:fit(mix(vivid,ink(primary),.52),ink(primary),4.5,[primary]),
+      secondary, tertiary, outline:mix(background,target,.45), outlineVariant:mix(background,target,.24),
+      track, marker};
   }
   function seedFrom(image) {
     const canvas = document.createElement('canvas'); canvas.width = 32; canvas.height = 32;
@@ -66,14 +94,26 @@ window.OrbWebTheme = (() => {
       const bucket = buckets.get(key) || {weight: 0, sum: [0, 0, 0]};
       bucket.weight += weight; channels.forEach((v, j) => bucket.sum[j] += v * weight); buckets.set(key, bucket);
     }
-    const winner = [...buckets.values()].sort((a, b) => b.weight - a.weight)[0];
-    if (!winner) return null;
-    return hex(winner.sum.map(v => v / winner.weight));
+    // Preserve the physical right edge used by the landscape Now Playing.
+    // Sample the final 10% of pixels, including monochrome and black covers.
+    const edge = [0,0,0]; let weight = 0;
+    for (let y=0;y<32;y++) for(let x=29;x<32;x++) {
+      const i=(y*32+x)*4, a=pixels[i+3]/255;
+      if(a<.5) continue;
+      for(let c=0;c<3;c++) edge[c]+=pixels[i+c]*a;
+      weight+=a;
+    }
+    if (!weight) return null;
+    const edgeColor=hex(edge.map(v=>v/weight));
+    const winner=[...buckets.values()].sort((a,b)=>b.weight-a.weight)[0];
+    return {edge:edgeColor, accent:winner ? hex(winner.sum.map(v=>v/winner.weight)) : edgeColor};
   }
   function forArtwork(url) {
     artwork = url || null;
     const request = ++generation;
-    if (!dynamic || !artwork || !/^https:\/\//.test(artwork)) return;
+    if (!dynamic) return;
+    if (!artwork) { apply(baseline || fallback()); return; }
+    if (!/^https:\/\//.test(artwork)) return;
     if (cache.has(artwork)) { const seed = cache.get(artwork); cache.delete(artwork); cache.set(artwork, seed); apply(paletteFor(seed)); return; }
     let objectUrl = null;
     const release = () => { if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; } };
@@ -83,7 +123,7 @@ window.OrbWebTheme = (() => {
       if (request !== generation || !dynamic) { release(); return; }
       try {
         const seed = seedFrom(image); if (!seed) return;
-        cache.set(requestedUrl, seed); if (cache.size > 32) cache.delete(cache.keys().next().value);
+        cache.set(requestedUrl, seed); if (cache.size > 128) cache.delete(cache.keys().next().value);
         apply(paletteFor(seed));
       } catch { /* Keep the previous palette when a cover cannot be sampled. */ }
       finally { release(); }
@@ -199,7 +239,7 @@ window.OrbWebTheme = (() => {
     stopVerification();
     ++generation; account = null; pairedToken = null; baseline = null; artwork = null; snapshotSignature = '';
     dynamic = false; preferred = false; premium = false; status = 'unknown';
-    for (const key of ['--bg', '--surface', '--elevated', '--ink', '--muted', '--line', '--accent', '--on-accent', '--secondary', '--tertiary']) root.style.removeProperty(key);
+    for (const key of ['--orb-track', '--orb-marker', '--bg', '--surface', '--elevated', '--ink', '--muted', '--line', '--accent', '--on-accent', '--secondary', '--tertiary']) root.style.removeProperty(key);
     root.style.removeProperty('color-scheme');
     renderPremium();
   }

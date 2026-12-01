@@ -285,3 +285,82 @@ input.orb-worm-seek[type="range"]:disabled {cursor:default;opacity:.5;}
 @media(max-width:640px) {
   #orb-update-card .setting-row.static {flex-wrap:wrap;}
 }
+
+
+/* Zenith UI, phase 1 — desktop interpretation of FloatingBottomBar, MiniPlayer
+   and landscape NowPlayingScreen. No playback/entitlement logic in CSS. */
+:root {
+  --orb-motion: 260ms;
+  --orb-ease: cubic-bezier(.2,.0,0,1);
+  --orb-glass-border: color-mix(in srgb, var(--ink) 15%, transparent);
+}
+.sidebar {
+  margin: 12px 0 12px 12px;
+  padding: 24px 12px 16px;
+  border: 1px solid var(--orb-glass-border);
+  border-radius: 26px;
+  background: color-mix(in srgb,var(--surface) 94%,transparent);
+  min-width: 0;
+}
+.sidebar > .brand {margin-bottom:32px;}
+.sidebar nav {gap:6px;}
+.nav-item {
+  min-height:48px; border-radius:22px;
+  transition:background-color var(--orb-motion) var(--orb-ease),color var(--orb-motion) var(--orb-ease);
+}
+.nav-item.selected {background:var(--accent);color:var(--on-accent);}
+.nav-item.selected:hover {background:var(--accent);color:var(--on-accent);}
+.topbar {
+  border-radius:0 0 22px 22px;
+  background:color-mix(in srgb,var(--bg) 94%,transparent);
+  backdrop-filter:blur(24px);
+}
+.transport {
+  left:12px;right:12px;bottom:10px;height:90px;
+  border:1px solid var(--orb-glass-border);border-radius:26px;
+  background:color-mix(in srgb,var(--surface) 94%,transparent);
+  backdrop-filter:blur(30px);
+  box-shadow:0 8px 28px #0002;
+}
+.transport .track-summary > .orb-art-crop {width:50px;height:50px;border-radius:7px;}
+.transport .play-button, #now-playing .play-button {
+  width:48px;height:48px;margin:0;border-radius:24px;
+  flex-shrink:0;
+  transition:border-radius var(--orb-motion) var(--orb-ease),background-color var(--orb-motion) var(--orb-ease);
+}
+.transport .play-button.playing,#now-playing .play-button.playing {width:48px;margin:0;border-radius:11px;}
+#now-playing .play-button {width:64px;height:64px;border-radius:32px;}
+#now-playing .play-button.playing {width:64px;height:64px;border-radius:15px;}
+#now-playing {
+  background:var(--bg);
+  border-radius:28px;
+  color:var(--ink);
+}
+#now-playing .full-art {position:relative;border-radius:16px;isolation:isolate;}
+#now-playing .full-info h2 {font-size:clamp(22px,3vw,42px);letter-spacing:-.035em;}
+#now-playing .full-controls > .icon-button {border-radius:18px;background:var(--surface);}
+#now-playing .full-controls > .icon-button:hover {background:var(--elevated);}
+#now-playing .orb-expanded-actions .orb-action {border-radius:18px;}
+#now-playing .orb-lyric-line.current {color:var(--accent);}
+.orb-worm-host::before {background:var(--orb-track,color-mix(in srgb,var(--ink) 25%,transparent));}
+.orb-worm-head-dot {fill:var(--orb-marker,var(--accent));}
+:where(button,input,a):focus-visible {outline:2px solid var(--accent);outline-offset:3px;}
+.orb-worm-host:focus-within {outline:2px solid var(--accent);outline-offset:2px;border-radius:10px;}
+@media(min-width:741px) {
+  #now-playing .full-art::after {
+    content:"";position:absolute;inset:0 0 0 auto;width:16%;
+    background:linear-gradient(90deg,transparent,var(--bg));
+    pointer-events:none;
+  }
+}
+@media(max-width:950px) {
+  .sidebar {margin-left:8px;padding-left:8px;padding-right:8px;border-radius:20px;}
+}
+@media(max-width:740px) {
+  .transport {left:6px;right:6px;bottom:6px;height:100px;border-radius:22px;}
+  .transport .play-button,.transport .play-button.playing {width:42px;height:42px;}
+  .sidebar {margin:6px 0 6px 6px;padding-left:4px;padding-right:4px;}
+}
+@media(prefers-reduced-motion:reduce) {
+  .nav-item,.transport .play-button,#now-playing .play-button {transition:none;}
+}
