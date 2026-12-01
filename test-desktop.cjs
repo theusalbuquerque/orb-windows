@@ -34,3 +34,9 @@ assert.ok(window.includes('SetVirtualHostNameToFolderMapping'));
 const digest8 = value => crypto.createHash('sha256').update(value).digest().subarray(0, 8).toString('hex');
 assert.equal(digest8('orb-touch-device:123e4567-e89b-12d3-a456-426614174000'), 'a47a83f79cb7fd92');
 console.log('OK: Web scripts, session bootstrap, BLE protocol structure and native isolation.');
+
+assert.doesNotThrow(() => new Function(read('Web/orb-premium-theme.js')));
+assert.ok(html.includes('src="orb-premium-theme.js"'), 'Premium gate loads before main player');
+assert.ok(html.includes('role="switch" disabled aria-describedby="dynamic-glass-status"'), 'Default is locked');
+assert.ok(html.includes('OrbWebTheme.connect(state.library.theme, state.library.profile.id, loadArtwork, state.token)'));
+require('./test-premium-theme.cjs');

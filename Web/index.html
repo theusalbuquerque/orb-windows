@@ -210,7 +210,7 @@ button.danger:hover:not(:disabled){background:#ff4d4f;color:#fff}
  <main class="workspace"><header class="topbar"><label class="search-box"><svg><use href="#i-search"/></svg><input id="search" type="search" placeholder="O que você quer ouvir?" aria-label="Buscar músicas" maxlength="160" autocomplete="off"></label><button id="profile-button" class="profile" type="button" aria-label="Abrir configurações da conta" aria-controls="settings-page"><span id="profile-name">Sua conta</span><span id="avatar" class="avatar">O</span></button></header><div class="page-content"><div class="page-heading"><div><p id="section-kicker" class="eyebrow">A SUA TRILHA</p><h1 id="page-title">Bom te ouvir por aqui.</h1><p id="page-subtitle">Continue de onde a música te levou.</p></div><button id="refresh" class="pill">Atualizar biblioteca</button><button id="settings-back" class="pill" type="button" hidden>Voltar</button></div><div id="library-status" role="status" class="library-status"></div><div id="content"></div><section id="settings-page" class="settings-page" hidden aria-label="Configurações da conta">
 <div class="settings-card account-card"><span id="settings-avatar" class="avatar-large">O</span><div class="account-text"><strong id="settings-name">Sua conta</strong><span id="settings-user"></span><small>Conectado neste navegador · <span id="settings-browser"></span></small></div></div>
 <div class="settings-card"><h2 class="settings-title">Aparência</h2>
-<label class="setting-row" for="dynamic-glass"><span><strong>Expressive Glass Dinâmico</strong><small>Usar as cores da capa durante a reprodução.</small></span><input id="dynamic-glass" type="checkbox" role="switch"></label>
+<label class="setting-row" for="dynamic-glass"><span><strong>Expressive Glass Dinâmico</strong><small id="dynamic-glass-status" role="status" aria-live="polite">Verificando Orb Premium…</small></span><input id="dynamic-glass" type="checkbox" role="switch" disabled aria-describedby="dynamic-glass-status"></label>
 <p class="settings-note">Esta preferência altera somente o Orb Music neste computador.</p>
 <p id="theme-pairing-hint" class="settings-note" hidden>Conecte novamente pelo app atualizado para importar as cores do seu tema.</p></div>
 <div class="settings-card" id="orb-update-card">
@@ -2533,129 +2533,7 @@ var qrcode = function() {
 //# sourceMappingURL=dash.all.min.js.map</script>
 <script>'use strict';
 // These preferences belong to the browser. No web setting is sent back to Android.
-window.OrbWebTheme = (() => {
-  const roles = ['background', 'surface', 'surfaceContainer', 'surfaceContainerHigh', 'onBackground',
-    'onSurface', 'onSurfaceVariant', 'primary', 'onPrimary', 'secondary', 'tertiary', 'outline', 'outlineVariant'];
-  const root = document.documentElement;
-  const cache = new Map();
-  let baseline = null, account = null, dynamic = false, artwork = null, generation = 0, snapshotSignature = '', artworkLoader = null;
-  const rgb = hex => [1, 3, 5].map(offset => parseInt(hex.slice(offset, offset + 2), 16));
-  const hex = values => '#' + values.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
-  const mix = (a, b, amount) => hex(rgb(a).map((v, i) => v * (1 - amount) + rgb(b)[i] * amount));
-  function luminance(color) {
-    return rgb(color).map(v => { const s = v / 255; return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4; })
-      .reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
-  }
-  function contrast(a, b) { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); }
-  const ink = background => contrast('#ffffff', background) > contrast('#000000', background) ? '#ffffff' : '#000000';
-  function readable(color, background, minimum = 4.5) {
-    for (let step = 0; step <= 10; step++) {
-      const candidate = mix(color, ink(background), step / 10);
-      if (contrast(candidate, background) >= minimum) return candidate;
-    }
-    return ink(background);
-  }
-  function fallback() {
-    const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-    return dark ? {dark, dynamic: false, background: '#101114', surface: '#1b1c20', surfaceContainer: '#202126', surfaceContainerHigh: '#2b2c32', onBackground: '#f1f1f5', onSurface: '#f1f1f5', onSurfaceVariant: '#c3c5cf', primary: '#aec6ff', onPrimary: '#082f65', secondary: '#bdc6dc', tertiary: '#d9bfe7', outline: '#92949e', outlineVariant: '#454750'}
-      : {dark, dynamic: false, background: '#faf9ff', surface: '#faf9ff', surfaceContainer: '#eeedf5', surfaceContainerHigh: '#e8e7ef', onBackground: '#191b20', onSurface: '#191b20', onSurfaceVariant: '#444650', primary: '#365e9d', onPrimary: '#ffffff', secondary: '#535f78', tertiary: '#705575', outline: '#747680', outlineVariant: '#c4c6d1'};
-  }
-  function valid(value) { return value && roles.every(key => /^#[0-9a-f]{6}$/i.test(value[key])) && typeof value.dark === 'boolean'; }
-  function apply(palette) {
-    const values = {'--bg': palette.background, '--surface': palette.surfaceContainer, '--elevated': palette.surfaceContainerHigh,
-      '--ink': readable(palette.onBackground, palette.background), '--muted': readable(palette.onSurfaceVariant, palette.background),
-      '--line': palette.outlineVariant, '--accent': readable(palette.primary, palette.background, 3),
-      '--on-accent': readable(palette.onPrimary, readable(palette.primary, palette.background, 3)), '--secondary': palette.secondary, '--tertiary': palette.tertiary};
-    for (const [key, value] of Object.entries(values)) root.style.setProperty(key, value);
-    root.style.colorScheme = palette.dark ? 'dark' : 'light';
-  }
-  function paletteFor(seed) {
-    const dark = baseline.dark, background = mix(seed, dark ? '#08090b' : '#ffffff', dark ? .88 : .95);
-    const foreground = ink(background);
-    const primary = readable(mix(seed, dark ? '#ffffff' : '#000000', dark ? .5 : .22), background);
-    return {dark, background, surface: background, surfaceContainer: mix(background, foreground, .045),
-      surfaceContainerHigh: mix(background, foreground, .09), onBackground: foreground, onSurface: foreground,
-      onSurfaceVariant: mix(foreground, background, .25), primary, onPrimary: ink(primary),
-      secondary: mix(primary, foreground, .3), tertiary: mix(seed, foreground, .5),
-      outline: mix(background, foreground, .45), outlineVariant: mix(background, foreground, .2)};
-  }
-  function seedFrom(image) {
-    const canvas = document.createElement('canvas'); canvas.width = 32; canvas.height = 32;
-    const context = canvas.getContext('2d', {willReadFrequently: true});
-    context.drawImage(image, 0, 0, 32, 32);
-    const pixels = context.getImageData(0, 0, 32, 32).data, buckets = new Map();
-    for (let i = 0; i < pixels.length; i += 4) {
-      if (pixels[i + 3] < 128) continue;
-      const channels = [pixels[i], pixels[i + 1], pixels[i + 2]], high = Math.max(...channels), low = Math.min(...channels);
-      if (high < 25 || low > 235) continue;
-      const saturation = high ? (high - low) / high : 0;
-      const weight = 1 + saturation * 3;
-      const key = channels.map(v => v >> 4).join(',');
-      const bucket = buckets.get(key) || {weight: 0, sum: [0, 0, 0]};
-      bucket.weight += weight; channels.forEach((v, j) => bucket.sum[j] += v * weight); buckets.set(key, bucket);
-    }
-    const winner = [...buckets.values()].sort((a, b) => b.weight - a.weight)[0];
-    if (!winner) return null;
-    return hex(winner.sum.map(v => v / winner.weight));
-  }
-  function forArtwork(url) {
-    artwork = url || null;
-    const request = ++generation;
-    if (!dynamic || !artwork || !/^https:\/\//.test(artwork)) return;
-    if (cache.has(artwork)) { const seed = cache.get(artwork); cache.delete(artwork); cache.set(artwork, seed); apply(paletteFor(seed)); return; }
-    let objectUrl = null;
-    const release = () => { if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; } };
-    const image = new Image(); image.crossOrigin = 'anonymous'; image.referrerPolicy = 'no-referrer';
-    const requestedUrl = artwork;
-    image.onload = () => {
-      if (request !== generation || !dynamic) { release(); return; }
-      try {
-        const seed = seedFrom(image); if (!seed) return;
-        cache.set(requestedUrl, seed); if (cache.size > 32) cache.delete(cache.keys().next().value);
-        apply(paletteFor(seed));
-      } catch { /* Keep the previous palette when a cover cannot be sampled. */ }
-      finally { release(); }
-    };
-    image.onerror = release;
-    if (artworkLoader && requestedUrl.startsWith('https://resources.tidal.com/')) {
-      artworkLoader(requestedUrl).then(blob => {
-        if (request !== generation || !dynamic) return;
-        objectUrl = URL.createObjectURL(blob); image.src = objectUrl;
-      }).catch(release);
-    } else image.src = artwork;
-  }
-  function connect(snapshot, userId, loader) {
-    artworkLoader = loader || null;
-    const next = valid(snapshot) ? snapshot : fallback();
-    const signature = JSON.stringify(next);
-    const nextAccount = userId || 'current';
-    const sameAccount = account === nextAccount;
-    if (!sameAccount) {
-      ++generation; artwork = null;
-      account = nextAccount; dynamic = !!next.dynamic;
-      try { const stored = JSON.parse(localStorage.getItem('orb-web-theme:' + account)); if (typeof stored?.dynamic === 'boolean') dynamic = stored.dynamic; } catch { /* Use the pairing preference when storage is unavailable. */ }
-    }
-    baseline = next;
-    document.getElementById('dynamic-glass').checked = dynamic;
-    document.getElementById('theme-pairing-hint').hidden = valid(snapshot);
-    if (sameAccount && snapshotSignature === signature) return;
-    snapshotSignature = signature; apply(baseline);
-    if (dynamic && artwork) forArtwork(artwork);
-  }
-  function setDynamic(enabled) {
-    dynamic = enabled; ++generation;
-    try { localStorage.setItem('orb-web-theme:' + account, JSON.stringify({dynamic})); } catch { /* The switch still works for this session. */ }
-    if (!enabled) apply(baseline || fallback());
-    else if (artwork) forArtwork(artwork);
-  }
-  function reset() {
-    ++generation; account = null; baseline = null; artwork = null; snapshotSignature = ''; dynamic = false;
-    for (const key of ['--bg', '--surface', '--elevated', '--ink', '--muted', '--line', '--accent', '--on-accent', '--secondary', '--tertiary']) root.style.removeProperty(key);
-    root.style.removeProperty('color-scheme');
-  }
-  return {connect, forArtwork, setDynamic, reset};
-})();
-</script>
+</script><script src="orb-premium-theme.js"></script>
 <script>
 try {
   const paired = localStorage.getItem('orb-windows-paired-session');
@@ -2771,7 +2649,7 @@ async function openLibrary() {
     const name = state.library.profile.display_name || state.library.profile.username || 'Sua conta';
     $('profile-name').textContent = name; renderAvatar(state.library.profile, name);
     $('settings-name').textContent = name; $('settings-user').textContent = state.library.profile.username ? '@' + state.library.profile.username : ''; $('settings-browser').textContent = browserName();
-    OrbWebTheme.connect(state.library.theme, state.library.profile.id, loadArtwork);
+    OrbWebTheme.connect(state.library.theme, state.library.profile.id, loadArtwork, state.token);
     $('library-status').textContent = ''; renderView();
     if (state.index < 0 || state.followingApp) showAppTrack(library.nowPlaying);
     scheduleAppPoll();
@@ -3167,7 +3045,7 @@ function next(manual = true) {
   else { setPlaybackStatus('Fim da fila'); return; }
   void playTrack();
 }
-function openSettings() { if (state.view !== 'settings') state.prev = state.view; changeView('settings'); document.querySelector('.workspace').scrollTo({top: 0}); }
+function openSettings() { void OrbWebTheme.refreshPremium(); if (state.view !== 'settings') state.prev = state.view; changeView('settings'); document.querySelector('.workspace').scrollTo({top: 0}); }
 $('profile-button').onclick = openSettings;
 $('settings-back').onclick = () => changeView(state.prev || 'home');
 $('dynamic-glass').onchange = () => OrbWebTheme.setDynamic($('dynamic-glass').checked);

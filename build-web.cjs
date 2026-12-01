@@ -23,5 +23,6 @@ html = html.replace(marker, bootstrap + marker);
 if (!html.includes('</head>') || !html.includes('</body>')) throw new Error('HTML structure changed');
 html = html.replace('</head>', '<link rel="stylesheet" href="desktop.css"></head>');
 html = html.replace('</body>', '<script src="desktop-bridge.js"></script></body>');
+html = require('./premium-theme-patch.cjs')(html);
 fs.writeFileSync(path.join(project, 'Web', 'index.html'), html);
 console.log('Orb desktop player updated:', html.length, 'characters');
