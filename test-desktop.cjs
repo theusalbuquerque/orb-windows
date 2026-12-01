@@ -40,3 +40,5 @@ assert.ok(html.includes('src="orb-premium-theme.js"'), 'Premium gate loads befor
 assert.ok(html.includes('role="switch" disabled aria-describedby="dynamic-glass-status"'), 'Default is locked');
 assert.ok(html.includes('OrbWebTheme.connect(state.library.theme, state.library.profile.id, loadArtwork, state.token)'));
 require('./test-premium-theme.cjs');
+
+require('./test-zenith-ui.cjs');
