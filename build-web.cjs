@@ -24,5 +24,6 @@ if (!html.includes('</head>') || !html.includes('</body>')) throw new Error('HTM
 html = html.replace('</head>', '<link rel="stylesheet" href="desktop.css"></head>');
 html = html.replace('</body>', '<script src="desktop-bridge.js"></script></body>');
 html = require('./premium-theme-patch.cjs')(html);
+html = html.replace(/Versão instalada: [^<]*<\/p>/, 'Versão instalada: verificando…</p>');
 fs.writeFileSync(path.join(project, 'Web', 'index.html'), html);
 console.log('Orb desktop player updated:', html.length, 'characters');

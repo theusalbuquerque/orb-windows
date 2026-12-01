@@ -101,6 +101,9 @@ public sealed partial class MainWindow : Window
                 case "orb-desktop:capabilities":
                     await SendCapabilityAsync();
                     break;
+                case "orb-desktop:version":
+                    await SendToWebAsync(new { type = "orb-desktop:version", version = OrbUpdateService.CurrentVersion });
+                    break;
                 case "orb-desktop:update-check":
                     await CheckAndDownloadUpdateAsync();
                     break;

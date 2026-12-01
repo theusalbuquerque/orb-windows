@@ -10,6 +10,11 @@
   host.addEventListener('message', event => {
     const data = event.data;
     if (!data || typeof data !== 'object') return;
+    if (data.type === 'orb-desktop:version') {
+      const status=document.getElementById('orb-update-status');
+      if(status && typeof data.version==='string') status.textContent='Versão instalada: '+data.version;
+      return;
+    }
     if (data.type === 'orb-desktop:update') {
       const check=document.getElementById('orb-check-update');
       const install=document.getElementById('orb-install-update');
@@ -31,6 +36,7 @@
     }
   });
 
+  send({type:'orb-desktop:version'});
   const checkUpdate=document.getElementById('orb-check-update');
   if(checkUpdate)checkUpdate.addEventListener('click',()=>send({type:'orb-desktop:update-check'}));
   const installUpdate=document.getElementById('orb-install-update');
